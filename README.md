@@ -38,7 +38,7 @@ termrender exec --prompt fish --cwd ~/some/repo -o git.png -- git log --oneline 
 | `--prompt <mode>` | `auto` | Prompt source: `auto`, `fish`, `zsh`, `none`. `auto` resolves the terminal's real shell: iTerm2 profile command → login shell (`dscl`) → `$SHELL` |
 | `--cwd <dir>` | cwd | Working dir for the command and the prompt's path/git segments |
 | `--timeout <ms>` | 30000 | Max wait for the command to exit |
-| `--no-auto-rows` | — | Keep full terminal height instead of trimming empty rows |
+| `--no-auto-rows` | — | Keep the terminal's full height instead of trimming empty rows |
 | `--no-trailing-prompt` | — | Don't repeat the prompt after the command exits |
 
 Commands must exit on their own — for servers, watch modes, and TUIs, record a `.cast` with asciinema and use `render`.
@@ -53,7 +53,22 @@ echo -e "\e[32mgreen\e[0m" | termrender render -o out.png
 
 ### Common options
 
-`-o/--output` (`.png`), `--theme <path|auto>`, `--profile <name>`, `--cols/--rows`, `--font-family`, `--font-size` (cell geometry scales with it), `--font-system` (match arbitrary system fonts, slower), `--padding` (default 12), `--border-radius` (default 8), `--window-bar none|rings|colorful`, `--margin`, `--margin-fill`.
+Available on both `exec` and `render`:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `-o, --output <path>` | `output.png` | Output PNG path |
+| `--theme <path\|auto>` | system theme | `.itermcolors` file, `auto` (live iTerm2 profile), or omit for system dark/light |
+| `--profile <name>` | default profile | iTerm2 profile name for `--theme auto` |
+| `--cols <n>` / `--rows <n>` | cast header, else 80×24 | Terminal size |
+| `--font-family <family>` | profile or bundled | CSS font family |
+| `--font-size <n>` | profile or 16 | Font size in px; cell geometry scales with it |
+| `--font-system` | off | Match arbitrary system fonts (profile fonts, CJK) — ~5× slower, see [Performance](#performance) |
+| `--padding <n>` | 12 | Padding around terminal content |
+| `--border-radius <n>` | 8 | Border radius for the terminal frame |
+| `--window-bar <style>` | none | Window bar: `rings`, `colorful`, `none` |
+| `--margin <n>` | 0 | Outer image margin |
+| `--margin-fill <color>` | — | Margin fill color (hex) |
 
 ## Theme sources
 
@@ -112,9 +127,31 @@ Use `--prompt fish` or `--prompt zsh` to match your shell's prompt. termrender i
 termrender exec --prompt zsh --theme auto --window-bar rings -o demo-omz.png -- git log --oneline -5
 ```
 
+## Performance
+
+Rendering is a single pass: `exec` starts on a small screen, grows the terminal while output scrolls (so long output is never truncated), shrinks it to the used row count, and renders once. Each render loads only the bundled JetBrains Mono set instead of rescanning every system font.
+
+Measured on macOS (Bun 1.3, Apple M-series):
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| `exec echo` (steady state) | ~590ms | **~210ms** |
+| 200-row render (pinned `--rows`) | ~2300ms | **~330ms** |
+| 1500-row output | truncated at 200 rows | **complete** |
+| first render (cold start) | ~2300ms | **~215ms** |
+
 ## MCP server
 
 `bin/termrender-mcp.ts` exposes termrender to agents as two MCP tools — `render_command` and `render_text` — with the rendered PNG returned inline as an image content block, so the agent sees the result immediately and can self-correct (wrong theme, misaligned columns, …) in the same loop.
+
+### Tools
+
+| Tool | Description | Key arguments |
+| --- | --- | --- |
+| `render_command` | Run a command in a real PTY and screenshot it exactly as the user's terminal would show it | `command` (argv array), `cwd`, `prompt` (`auto`/`fish`/`zsh`/`none`), `timeoutMs`, plus common options |
+| `render_text` | Render pre-captured terminal output (ANSI honored) as a styled screenshot | `text`, plus common options |
+
+Common arguments: `theme` (`"auto"` — live iTerm2 profile, `"default"` — built-in dark, or a path to an `.itermcolors` file), `cols`, `rows`, `fontSize`, `windowBar` (`none`/`rings`/`colorful`), `fontSystem`, `outputPath` (defaults to a temp file; the image is returned either way).
 
 ### Registration
 
@@ -154,6 +191,26 @@ Add to `opencode.json` (project root) or `~/.config/opencode/opencode.json`:
 ```
 
 > **Note**: OpenCode uses `"type": "local"` (not `"stdio"`) and `"command"` as an **array** of strings — this avoids shell injection.
+
+### DeepSeek Harness (dsh)
+
+The DeepSeek Harness ships an MCP client bridge (`@deepseek-ai/dsh-mcp-client`) that mounts one stdio server per config row. Add the entry to `$DSH_HOME/config.yaml` (or a `--config` overlay) — the TUI and Web surfaces hot-reload it:
+
+```yaml
+- insert:
+    - id: mcp-termrender
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: termrender
+        transport: stdio
+        command: /opt/homebrew/bin/bun
+        args:
+          - run
+          - /path/to/termrender/bin/termrender-mcp.ts
+        cwd: /path/to/termrender
+```
+
+The agent then sees `mcp__termrender__render_command` and `mcp__termrender__render_text`. Note the MCP child runs outside the harness sandbox (dsh's design), and image content blocks appear as placeholders in model context — the full JSON (including the base64 PNG) is preserved for the GUI.
 
 ## How it works
 
