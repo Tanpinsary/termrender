@@ -43,6 +43,12 @@ const commonShape = {
     .enum(["none", "rings", "colorful"])
     .optional()
     .describe('macOS window chrome (default "rings")'),
+  fontSystem: z
+    .boolean()
+    .optional()
+    .describe(
+      "Resolve arbitrary system fonts (iTerm2 profile fonts, CJK) instead of the fast bundled monospace set — slower per render",
+    ),
   outputPath: z
     .string()
     .optional()
@@ -55,6 +61,7 @@ interface CommonArgs {
   rows?: number
   fontSize?: number
   windowBar?: "none" | "rings" | "colorful"
+  fontSystem?: boolean
   outputPath?: string
 }
 
@@ -92,6 +99,7 @@ async function resolveRenderOptions(args: CommonArgs): Promise<RenderOptions> {
     windowBar: args.windowBar ?? "rings",
     padding: 12,
     borderRadius: 8,
+    fontSystem: args.fontSystem,
   }
 }
 

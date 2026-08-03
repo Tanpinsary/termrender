@@ -9,16 +9,16 @@
  *
  * Flow:
  *  1. feed(prompt + typed command) — the echoed command line
- *  2. term.spawn(command) — real output, captured via onAfterWrite
+ *  2. term.spawn(command) — real output; the terminal grows while output
+ *     scrolls so no line is ever truncated
  *  3. after exit, feed the prompt again (the "next prompt" a real terminal shows)
- *  4. auto-rows: re-feed the captured bytes into a terminal sized to the
- *     content, so the image has no dead space at the bottom
+ *  4. size the terminal to the content: shrink to the used row count and
+ *     render once — a single pass, no replay
  */
 
-import { createTerminal, screenshotPng } from "@termless/core"
-import { createXtermBackend } from "@termless/xtermjs"
+import { createTerminal, type Terminal } from "@termless/core"
 import type { RenderOptions } from "./render"
-import { buildHexPalette, buildPngOptions } from "./render"
+import { makeBackend, renderPng } from "./render"
 import { getSystemTheme } from "./themes"
 import { getPromptAnsi, type PromptMode } from "./prompt"
 import { highlight } from "./highlight"
@@ -36,8 +36,10 @@ export interface ExecOptions extends RenderOptions {
   trailingPrompt?: boolean
 }
 
-/** Rows used for the capture pass when the caller did not pin --rows. */
-const CAPTURE_ROWS = 200
+/** Starting height for the capture pass when the caller did not pin --rows. */
+const START_ROWS = 24
+/** Upper bound for automatic growth (guards against runaway output). */
+const MAX_ROWS = 2000
 const DEFAULT_TIMEOUT_MS = 30_000
 
 function toCrlf(s: string): string {
@@ -51,7 +53,7 @@ async function waitForExit(
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     if (term.exitInfo !== null) return true
-    await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 50))
   }
   return false
 }
@@ -72,7 +74,9 @@ export async function execAndRender(
   const cols = options.cols ?? 80
   const autoRows = options.autoRows ?? true
   const rowsPinned = options.rows !== undefined
-  const captureRows = rowsPinned ? options.rows! : autoRows ? CAPTURE_ROWS : 24
+  // Grow from a small starting height; long output expands it (and long
+  // output is never truncated at an arbitrary 200-row capture limit).
+  let rows = rowsPinned ? options.rows! : autoRows ? START_ROWS : 24
   const cwd = options.cwd ?? process.cwd()
 
   const prompt = getPromptAnsi({
@@ -80,14 +84,26 @@ export async function execAndRender(
     cwd,
   })
 
-  // Capture every byte that reaches the screen (prompt feeds AND PTY output)
-  // so the trim pass can replay the exact same content at the final size.
-  const captured: Uint8Array[] = []
+  // Resolve the theme once and reuse it for the whole render —
+  // getSystemTheme() shells out to `defaults`, so calling it per terminal
+  // would spawn several child processes.
+  const theme = options.theme ?? getSystemTheme()
+
   const term = createTerminal({
-    backend: createXtermBackend({ palette: buildHexPalette(options.theme ?? getSystemTheme()) }),
+    backend: makeBackend(theme),
     cols,
-    rows: captureRows,
-    onAfterWrite: (data) => captured.push(data),
+    rows,
+    onAfterWrite: () => {
+      // Grow the terminal when output scrolls past the current height, so
+      // every line stays in the viewport. Runs after each write completes;
+      // the loop handles bursts that overflow multiple times at once.
+      while (!rowsPinned && autoRows && rows < MAX_ROWS) {
+        const scrollback = term.getScrollback()
+        if (scrollback.viewportOffset <= 0) break
+        rows = Math.min(rows * 2, MAX_ROWS)
+        term.resize(cols, rows)
+      }
+    },
   })
 
   // 1. Prompt + echoed command line, with syntax highlighting on the command.
@@ -118,32 +134,19 @@ export async function execAndRender(
     term.feed("\x1b[?25l")
   }
 
-  // 4. Size the final image to the content.
-  let renderTerm = term
-  let createdTrimTerm = false
+  // 4. Size the image to the content — shrink the SAME terminal instead of
+  //    replaying captured bytes in a second one (single pass).
   if (!rowsPinned && autoRows) {
     const used = countUsedRows(term.getLines() as Array<Array<{ char: string }>>)
     const finalRows = Math.max(used, 3)
-    if (finalRows < captureRows) {
-      const trimTerm = createTerminal({
-    backend: createXtermBackend({ palette: buildHexPalette(options.theme ?? getSystemTheme()) }),
-        cols,
-        rows: finalRows,
-      })
-      for (const chunk of captured) trimTerm.feed(chunk)
-      renderTerm = trimTerm
-      createdTrimTerm = true
-    }
+    if (finalRows < rows) term.resize(cols, finalRows)
   }
 
-  const theme = options.theme ?? getSystemTheme()
-
   try {
-    const png = await screenshotPng(renderTerm, buildPngOptions(theme, options))
+    const png = await renderPng(term, theme, options)
     await Bun.write(outputPath, png)
     return png
   } finally {
-    if (createdTrimTerm) await renderTerm.close()
     await term.close()
   }
 }

@@ -74,6 +74,7 @@ function buildRenderOpts(
     windowBar: opts.windowBar as "none" | "rings" | "colorful" | undefined,
     margin: opts.margin ? parseInt(opts.margin, 10) : undefined,
     marginFill: opts.marginFill,
+    fontSystem: (opts as Record<string, unknown>).fontSystem === true,
   }
 }
 
@@ -87,6 +88,7 @@ function withCommonOptions(cmd: Command): Command {
     .option("--rows <n>", "Terminal rows (default: cast header height, or 24)")
     .option("--font-family <family>", "CSS font family for rendering")
     .option("--font-size <n>", "Font size in px")
+    .option("--font-system", "Match arbitrary system fonts (profile fonts, CJK) — slower than the bundled set")
     .option("--padding <n>", "Padding around terminal content", "12")
     .option("--border-radius <n>", "Border radius for terminal frame (default: 8)", "8")
     .option("--window-bar <style>", "Window bar style: none, rings, colorful")

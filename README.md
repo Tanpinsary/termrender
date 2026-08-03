@@ -53,7 +53,7 @@ echo -e "\e[32mgreen\e[0m" | termrender render -o out.png
 
 ### Common options
 
-`-o/--output` (`.png`), `--theme <path|auto>`, `--profile <name>`, `--cols/--rows`, `--font-family`, `--font-size` (cell geometry scales with it), `--padding` (default 12), `--border-radius` (default 8), `--window-bar none|rings|colorful`, `--margin`, `--margin-fill`.
+`-o/--output` (`.png`), `--theme <path|auto>`, `--profile <name>`, `--cols/--rows`, `--font-family`, `--font-size` (cell geometry scales with it), `--font-system` (match arbitrary system fonts, slower), `--padding` (default 12), `--border-radius` (default 8), `--window-bar none|rings|colorful`, `--margin`, `--margin-fill`.
 
 ## Theme sources
 
@@ -160,14 +160,16 @@ Add to `opencode.json` (project root) or `~/.config/opencode/opencode.json`:
 - **Real output**: `exec` spawns the command in a PTY (termless `Terminal.spawn`, Bun's native terminal support), so programs emit the same colors they would interactively.
 - **Real prompt**: the prompt is rendered by the actual shell — `fish -i -c fish_prompt` (interactive flag required, or fish skips its color variables), or `zsh -ic 'print -rP "$PROMPT"'` — with the right `--cwd`, so path and git segments are live.
 - **Real theme**: `--theme auto` extracts the default profile from `com.googlecode.iterm2.plist` key-by-key via `plutil -extract` (the plist contains binary blobs that break whole-file conversion). Supports both sRGB and Display P3 color spaces.
-- **Auto-sized images**: `exec` captures on a tall screen, counts used rows, and re-feeds the captured bytes into a content-sized terminal.
+- **Auto-sized images**: `exec` starts on a small screen and grows the terminal while output scrolls (up to 2000 rows — long output is no longer truncated), then shrinks it to the used row count and renders once. No replay pass.
+- **Fast rendering**: screenshots render with the bundled JetBrains Mono set (~130ms), instead of rescanning every system font per image (~600ms+). Pass `--font-system` (or MCP `fontSystem: true`) to restore full system-font matching for iTerm2 profile fonts and CJK.
 - **System theme**: `defaults read -g AppleInterfaceStyle` tells us whether macOS is in Dark or Light mode; the corresponding built-in theme is used automatically.
 
 ## Known limitations
 
-- Profile fonts are matched by PostScript name; if the rasterizer can't resolve it, rendering falls back to the bundled monospace stack (layout is unaffected).
+- By default, rendering uses the bundled JetBrains Mono set instead of matching the iTerm2 profile font — use `--font-system` / `fontSystem: true` when exact profile-font or CJK glyphs matter (each such render rescans the system fonts, ~5× slower).
 - CJK wide characters render with visible gaps between cells.
 - `--theme auto` and prompt detection are macOS-centric (iTerm2 plist, `dscl`).
+- `exec` output is capped at 2000 rows (the automatic-growth limit); for larger listings, pipe the raw output or use `--rows`.
 
 ## License
 
