@@ -7,7 +7,6 @@ import { execAndRender } from "../src/exec"
 import { DEFAULT_THEME } from "../src/themes/types"
 import { loadIterm2LiveConfig } from "../src/themes/iterm2Live"
 import type { TermlessTheme } from "../src/themes/index"
-import type { ThemeFormat } from "../src/themes/index"
 import type { PromptMode } from "../src/prompt"
 
 const program = new Command()
@@ -49,7 +48,7 @@ async function resolveTheme(opts: Record<string, string>): Promise<ResolvedTheme
       process.exit(1)
     }
     const raw = await file.text()
-    return { theme: await loadTheme(raw, opts.theme, (opts.themeType as ThemeFormat) ?? "auto") }
+    return { theme: loadTheme(raw) }
   }
 
   if (!opts.theme) {
@@ -83,7 +82,6 @@ function withCommonOptions(cmd: Command): Command {
   return cmd
     .option("-o, --output <path>", "Output file path (.png)", "output.png")
     .option("--theme <path|auto>", "Theme file (iTerm2 colors), or 'auto' for your live iTerm2 profile")
-    .option("--theme-type <type>", "Force theme format: iterm2")
     .option("--profile <name>", "iTerm2 profile name for --theme auto (default: the default profile)")
     .option("--cols <n>", "Terminal columns (default: cast header width, or 80)")
     .option("--rows <n>", "Terminal rows (default: cast header height, or 24)")

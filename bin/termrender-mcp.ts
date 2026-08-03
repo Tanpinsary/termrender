@@ -34,7 +34,7 @@ const commonShape = {
     .optional()
     .describe(
       'Theme: "auto" (the user\'s live iTerm2 profile — colors AND font; the default), ' +
-        'a path to an .itermcolors/OMP/OMZ file, or "default" for the built-in dark theme',
+        'a path to an .itermcolors file, or "default" for the built-in dark theme',
     ),
   cols: z.number().int().min(20).max(400).optional().describe("Terminal columns (default 80)"),
   rows: z.number().int().min(3).max(300).optional().describe("Terminal rows (default: auto-fit content)"),
@@ -80,7 +80,7 @@ async function resolveRenderOptions(args: CommonArgs): Promise<RenderOptions> {
   } else if (requested !== "default") {
     const file = Bun.file(requested)
     if (!(await file.exists())) throw new Error(`Theme file not found: ${requested}`)
-    theme = await loadTheme(await file.text(), requested)
+    theme = loadTheme(await file.text())
   }
 
   return {
@@ -127,7 +127,7 @@ server.registerTool(
         .describe('Command as argv, e.g. ["git", "status", "-sb"]. No shell expansion — spawned directly.'),
       cwd: z.string().optional().describe("Working directory for the command and the prompt's path/git segments"),
       prompt: z
-        .enum(["auto", "omp", "fish", "zsh", "none"])
+        .enum(["auto", "fish", "zsh", "none"])
         .optional()
         .describe('Prompt source (default "auto": detects the terminal\'s real shell)'),
       timeoutMs: z.number().int().min(500).max(120_000).optional().describe("Max wait for exit (default 30000)"),

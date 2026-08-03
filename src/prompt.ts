@@ -1,12 +1,11 @@
 /**
  * Real-prompt acquisition.
  *
- * "Theme" files from Oh My Posh / Oh My Zsh are prompt definitions, not color
- * schemes — the only faithful way to replicate the user's prompt is to let the
- * prompt engine render it. This module shells out to the engine and captures
- * the raw ANSI it would print in the user's terminal:
+ * The only faithful way to replicate the user's prompt is to let the prompt
+ * engine render it — theme definitions are not color schemes. This module
+ * shells out to the engine and captures the raw ANSI it would print in the
+ * user's terminal:
  *
- *  - omp:  `oh-my-posh print primary --config <theme> --pwd <cwd>`
  *  - fish: `fish -c fish_prompt` (runs the user's own fish_prompt function)
  *  - zsh:  `zsh -ic 'print -rP "$PROMPT"'` (expands the interactive PROMPT)
  */

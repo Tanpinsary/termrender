@@ -53,7 +53,7 @@ echo -e "\e[32mgreen\e[0m" | termrender render -o out.png
 
 ### Common options
 
-`-o/--output` (`.png`), `--theme <path|auto>`, `--theme-type`, `--profile <name>`, `--cols/--rows`, `--font-family`, `--font-size` (cell geometry scales with it), `--padding` (default 12), `--border-radius` (default 8), `--window-bar none|rings|colorful`, `--margin`, `--margin-fill`.
+`-o/--output` (`.png`), `--theme <path|auto>`, `--profile <name>`, `--cols/--rows`, `--font-family`, `--font-size` (cell geometry scales with it), `--padding` (default 12), `--border-radius` (default 8), `--window-bar none|rings|colorful`, `--margin`, `--margin-fill`.
 
 ## Theme sources
 
