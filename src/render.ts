@@ -74,13 +74,12 @@ export function buildPngOptions(theme: TermlessTheme, opts: RenderOptions): PngS
 
 /**
  * Font assets bundled with @termless/core, resolved from this package.
- * Resolves two levels up so both the source layout (src/) and the built
- * layout (dist/) find the same node_modules.
+ * One level up from src/ or dist/ lands on the package root, whose
+ * node_modules holds the dependency.
  */
 function bundledFontPaths(): string[] {
   const dir = join(
     dirname(fileURLToPath(import.meta.url)),
-    "..",
     "..",
     "node_modules",
     "@termless",
