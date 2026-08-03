@@ -63,7 +63,7 @@ Available on both `exec` and `render`:
 | `--cols <n>` / `--rows <n>` | cast header, else 80×24 | Terminal size |
 | `--font-family <family>` | profile or bundled | CSS font family |
 | `--font-size <n>` | profile or 16 | Font size in px; cell geometry scales with it |
-| `--font-system` | off | Match arbitrary system fonts (profile fonts, CJK) — ~5× slower, see [Performance](#performance) |
+| `--font-system` | auto | Match arbitrary system fonts (profile fonts, CJK) — ~5× slower. Auto-selected when the terminal text contains wide (CJK) characters |
 | `--padding <n>` | 12 | Padding around terminal content |
 | `--border-radius <n>` | 8 | Border radius for the terminal frame |
 | `--window-bar <style>` | none | Window bar: `rings`, `colorful`, `none` |
@@ -218,13 +218,13 @@ The agent then sees `mcp__termrender__render_command` and `mcp__termrender__rend
 - **Real prompt**: the prompt is rendered by the actual shell — `fish -i -c fish_prompt` (interactive flag required, or fish skips its color variables), or `zsh -ic 'print -rP "$PROMPT"'` — with the right `--cwd`, so path and git segments are live.
 - **Real theme**: `--theme auto` extracts the default profile from `com.googlecode.iterm2.plist` key-by-key via `plutil -extract` (the plist contains binary blobs that break whole-file conversion). Supports both sRGB and Display P3 color spaces.
 - **Auto-sized images**: `exec` starts on a small screen and grows the terminal while output scrolls (up to 2000 rows — long output is no longer truncated), then shrinks it to the used row count and renders once. No replay pass.
-- **Fast rendering**: screenshots render with the bundled JetBrains Mono set (~130ms), instead of rescanning every system font per image (~600ms+). Pass `--font-system` (or MCP `fontSystem: true`) to restore full system-font matching for iTerm2 profile fonts and CJK.
+- **Fast rendering**: screenshots render with the bundled JetBrains Mono set (~130ms) instead of rescanning every system font per image (~600ms+). When the terminal text contains CJK or other wide characters, termrender automatically switches to a system-font scan so those glyphs draw at full width; `--font-system` / MCP `fontSystem: true` forces it, and `fontSystem: false` forces the bundled set.
 - **System theme**: `defaults read -g AppleInterfaceStyle` tells us whether macOS is in Dark or Light mode; the corresponding built-in theme is used automatically.
 
 ## Known limitations
 
-- By default, rendering uses the bundled JetBrains Mono set instead of matching the iTerm2 profile font — use `--font-system` / `fontSystem: true` when exact profile-font or CJK glyphs matter (each such render rescans the system fonts, ~5× slower).
-- CJK wide characters render with visible gaps between cells.
+- The fast rendering path uses the bundled JetBrains Mono set, which cannot draw CJK glyphs — wide-character text is auto-detected and rendered with system fonts, but an explicit `--font-system` off (or `fontSystem: false`) renders those characters narrow.
+- CJK wide characters render with visible gaps between cells on the fast path (system-font path draws them full width).
 - `--theme auto` and prompt detection are macOS-centric (iTerm2 plist, `dscl`).
 - `exec` output is capped at 2000 rows (the automatic-growth limit); for larger listings, pipe the raw output or use `--rows`.
 

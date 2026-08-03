@@ -97,15 +97,20 @@ function bundledFontPaths(): string[] {
     .filter(existsSync)
 }
 
+/** CJK / wide-script ranges that the bundled JetBrains Mono set cannot draw. */
+const WIDE_CHAR_RE =
+  /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u3000-\u303f\u3040-\u30ff\u31f0-\u31ff]/
+
 /**
  * Render a terminal to PNG.
  *
  * termless's own screenshotPng rebuilds resvg's font set on every call with
  * `loadSystemFonts: true`, which re-scans the entire system font directory per
  * render (~500ms+). We instead reuse its exported `screenshotSvg` and drive
- * resvg ourselves: the default fast path loads only the bundled monospace
- * fonts (~130ms), while `options.fontSystem` restores full system-font
- * matching (profile fonts, CJK) for callers that need it.
+ * resvg ourselves: the fast path loads only the bundled monospace fonts
+ * (~130ms). The bundled set has no CJK glyphs, so when the terminal text
+ * contains wide scripts (or `options.fontSystem` is set), rendering falls
+ * back to a full system-font scan so those glyphs draw correctly.
  */
 export async function renderPng(
   term: Terminal,
@@ -124,7 +129,8 @@ export async function renderPng(
     )
   }
 
-  const font = options.fontSystem
+  const needsSystemFonts = options.fontSystem ?? WIDE_CHAR_RE.test(term.getText())
+  const font = needsSystemFonts
     ? { loadSystemFonts: true, defaultFontFamily: "Menlo", fontFiles: bundledFontPaths() }
     : { loadSystemFonts: false, fontFiles: bundledFontPaths(), defaultFontFamily: "JetBrainsMono" }
 
