@@ -1,14 +1,17 @@
 {
   "name": "termrender",
-  "version": "0.2.0",
-  "description": "Render terminal screenshots that replicate your real terminal — PTY exec, real shell prompt, live iTerm2 theme",
+  "version": "0.3.0",
+  "description": "Terminal screenshots that replicate your real terminal — PTY exec, real shell prompt, live iTerm2 theme",
   "type": "module",
   "bin": {
-    "termrender": "./bin/termrender.ts"
+    "termrender": "./bin/termrender.ts",
+    "termrender-mcp": "./bin/termrender-mcp.ts"
   },
   "scripts": {
-    "build": "bun build ./bin/termrender.ts --outdir ./dist --target bun",
-    "start": "bun run ./bin/termrender.ts"
+    "build": "bun build ./bin/termrender.ts --outdir ./dist --target bun --packages external && bun build ./bin/termrender-mcp.ts --outdir ./dist --target bun --packages external",
+    "start": "bun run ./bin/termrender.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -16,7 +19,6 @@
     "@termless/xtermjs": "0.4.0",
     "commander": "^13.1.0",
     "fast-xml-parser": "^5.2.2",
-    "yaml": "^2.7.1",
     "zod": "^4.4.3"
   },
   "optionalDependencies": {

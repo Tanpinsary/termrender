@@ -1,80 +1,150 @@
 /**
- * highlight — fish shell token-level syntax coloring for echoed command lines.
+ * Command-line reconstruction and fish-style syntax coloring.
  *
- * Colors follow fish's default.theme fallback chain:
- *   get_highlight_var_name(t) → fish_color_xxx env var → default value
+ * Two fidelity fixes live here:
  *
- * classify() mirrors fish's color_as_argument() / color_command() logic:
- *   - First token is always a command.
- *   - Shell operators get distinct roles (pipe → end, others → operator).
- *   - Parameters are option vs param based solely on a '-' prefix when
- *     options are still allowed (end-of-options marker "--" blocks them).
- *   - Redirection tokens (>, <, 2>, &>, >& …) get their own role.
+ * 1. The echoed command line is rebuilt from argv with shell quoting. Joining
+ *    argv with spaces (the previous behaviour) produced screenshots of
+ *    commands that were never run — `printf 'hello %s\n' 'a b'` was drawn as
+ *    `printf hello %s\n a b`, a different command.
  *
- * Character-level coloring (escape, quote) is deferred — the token types
- * exist for future use but classify() never emits them today.
+ * 2. Colors are read from the user's own fish configuration (`fish_color_*`)
+ *    instead of a hard-coded approximation. For zsh the command is shown
+ *    uncoloured, which matches a stock zsh (syntax highlighting there comes
+ *    from third-party plugins and cannot be reproduced generically).
  */
-const C: Record<string, string> = {
-  command:     "\x1b[0m",      // reset — fish_color_command       (default: normal)
-  param:       "\x1b[36m",     // cyan  — fish_color_param
-  option:      "\x1b[36m",     // cyan  — fish_color_option          (fallback: param)
-  operator:    "\x1b[96m",     // brcyan — fish_color_operator
-  end:         "\x1b[35m",     // magenta — fish_color_end           (pipe only)
-  quote:       "\x1b[33m",     // yellow — fish_color_quote
-  error:       "\x1b[91m",     // brred — fish_color_error
-  escape:      "\x1b[96m",     // brcyan — fish_color_escape
-  redirection: "\x1b[1;36m",   // bold cyan — fish_color_redirection
+
+export interface HighlightColors {
+  command: string
+  param: string
+  option: string
+  operator: string
+  end: string
+  redirection: string
+  error: string
+  quote: string
+  escape: string
 }
 
-const R = "\x1b[0m"
+export const FALLBACK_COLORS: HighlightColors = {
+  command: "\x1b[0m",
+  param: "\x1b[36m",
+  option: "\x1b[36m",
+  operator: "\x1b[96m",
+  end: "\x1b[32m",
+  redirection: "\x1b[1;36m",
+  error: "\x1b[91m",
+  quote: "\x1b[33m",
+  escape: "\x1b[96m",
+}
 
-type TokenType = keyof typeof C
+const ROLES = [
+  "command",
+  "param",
+  "option",
+  "operator",
+  "end",
+  "redirection",
+  "error",
+  "quote",
+  "escape",
+] as const
 
-/** Match redirection tokens: >, >>, <, <<, 2>, 1>&2, &>, >|, etc. */
-const REDIR_RE = /^\d*[<>]|^>&|^&>/
+let cachedColors: HighlightColors | null = null
 
 /**
- * Classify a single token using fish's simplified rules.
- *
- * Fish's full implementation also re-parses the pipeline to identify
- * commands after | or ;.  We do not — only the first token is "command".
- *
- * @param optionsAllowed — true unless a preceding "--" has appeared.
+ * Ask fish to emit the ANSI sequence for each `fish_color_*` variable in the
+ * user's interactive configuration. One fish process, cached per process.
  */
-function classify(
-  token: string,
-  i: number,
-  optionsAllowed: boolean,
-): TokenType {
-  if (i === 0) return "command"
-
-  if (token === "|") return "end"
-  if (token === "&&" || token === "||" || token === ";" || token === "&") {
-    return "operator"
+export function getFishHighlightColors(): HighlightColors {
+  if (cachedColors) return cachedColors
+  if (Bun.which("fish") === null) return FALLBACK_COLORS
+  try {
+    const script =
+      `for v in ${ROLES.join(" ")}; ` +
+      `printf '%s\\x1f' $v; ` +
+      `set_color $$v 2>/dev/null; ` +
+      `printf 'X'; set_color normal; printf '\\x1e'; ` +
+      `end`
+    const proc = Bun.spawnSync(["fish", "-i", "-c", script], {
+      stderr: "ignore",
+      env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" } as Record<string, string>,
+    })
+    const raw = proc.stdout.toString()
+    const out: HighlightColors = { ...FALLBACK_COLORS }
+    for (const segment of raw.split("\x1e")) {
+      const sep = segment.indexOf("\x1f")
+      if (sep === -1) continue
+      const name = segment.slice(0, sep)
+      if (!(ROLES as readonly string[]).includes(name)) continue
+      const x = segment.indexOf("X", sep + 1)
+      if (x === -1) continue
+      const ansi = segment.slice(sep + 1, x)
+      if (ansi.length > 0) out[name as keyof HighlightColors] = ansi
+    }
+    // fish_color_option is often unset; it falls back to fish_color_param.
+    if (out.option === FALLBACK_COLORS.option && out.param !== FALLBACK_COLORS.param) {
+      out.option = out.param
+    }
+    cachedColors = out
+    return out
+  } catch {
+    return FALLBACK_COLORS
   }
+}
 
+/** Test seam. */
+export function resetHighlightColorCache(): void {
+  cachedColors = null
+}
+
+const OPERATOR_TOKENS = new Set(["|", "||", "&&", ";", "&", ">", ">>", "<", "<<", "2>", "&>", "2>&1", ">&"])
+const REDIR_RE = /^\d*[<>]|^>&|^&>/
+
+/** Tokens that can be written verbatim without changing shell semantics. */
+const SAFE_TOKEN = /^[A-Za-z0-9_@%+=:,./\u00a0-\uffff-]+$/u
+
+export function quoteArg(token: string): string {
+  if (token === "") return "''"
+  if (SAFE_TOKEN.test(token)) return token
+  return `'${token.replace(/'/g, `'\\''`)}'`
+}
+
+type TokenType = "command" | "param" | "option" | "operator" | "end" | "redirection"
+
+/**
+ * Classify a token using fish's simplified rules. Fish's full highlighter also
+ * re-parses pipelines to identify commands after `|`; only redirections and
+ * options matter for a static command line.
+ */
+function classify(token: string, i: number, optionsAllowed: boolean): TokenType {
+  if (i === 0) return "command"
+  if (token === "|") return "end"
+  if (token === "&&" || token === "||" || token === ";" || token === "&") return "operator"
   if (REDIR_RE.test(token)) return "redirection"
-
   if (optionsAllowed && token.startsWith("-")) return "option"
-
   return "param"
 }
 
+export type PromptShell = "fish" | "zsh" | "none" | null
+
 /**
- * Apply fish-style syntax highlighting to a tokenized command line.
- *
- * Returns an ANSI-decorated string suitable for direct terminal output.
- * The signature is consumed by exec.ts: `highlight(command)` where command
- * is a `string[]` of tokens (including shell operators like "|" or "&&").
+ * Build the command line shown above the output. With `shell === "fish"` the
+ * tokens are coloured using the user's fish palette; other shells get a plain,
+ * correctly-quoted command line.
  */
-export function highlight(args: string[]): string {
+export function formatCommandLine(argv: string[], shell: PromptShell = null): string {
+  const colors = shell === "fish" ? getFishHighlightColors() : null
   let optionsAllowed = true
-  return args
+  return argv
     .map((token, i) => {
-      const type = classify(token, i, optionsAllowed)
+      const display = OPERATOR_TOKENS.has(token) ? token : quoteArg(token)
+      const role = classify(token, i, optionsAllowed)
       if (token === "|" || token === ";") optionsAllowed = true
       else if (token === "--") optionsAllowed = false
-      return C[type] + token + R
+      if (!colors) return display
+      const color = colors[role]
+      return `${color}${display}\x1b[0m`
     })
     .join(" ")
 }

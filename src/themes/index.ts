@@ -12,17 +12,32 @@ export function loadTheme(raw: string): TermlessTheme {
   return parseIterm2Theme(raw)
 }
 
-export function getSystemTheme(): TermlessTheme {
+let cachedSystemDark: boolean | null = null
+
+/**
+ * Whether macOS is currently in Dark Mode.
+ *
+ * `defaults` is a child process per call, so the result is cached for the
+ * process lifetime (renders and prompt generation both need it).
+ */
+export function isSystemDark(): boolean {
+  if (cachedSystemDark !== null) return cachedSystemDark
   try {
-    const result = Bun.spawnSync(["defaults", "read", "-g", "AppleInterfaceStyle"])
-    const style = result.stdout.toString().trim()
-    if (style === "Dark") {
-      return DEFAULT_THEME
-    }
-    return DEFAULT_LIGHT_THEME
+    const result = Bun.spawnSync(["defaults", "read", "-g", "AppleInterfaceStyle"], { stderr: "ignore" })
+    cachedSystemDark = result.stdout.toString().trim() === "Dark"
   } catch {
-    return DEFAULT_THEME
+    cachedSystemDark = false
   }
+  return cachedSystemDark
+}
+
+export function getSystemTheme(): TermlessTheme {
+  return isSystemDark() ? DEFAULT_THEME : DEFAULT_LIGHT_THEME
+}
+
+/** Test seam: forget the cached system appearance. */
+export function resetSystemAppearanceCache(): void {
+  cachedSystemDark = null
 }
 
 export type { TermlessTheme }
