@@ -12,23 +12,28 @@ export function loadTheme(raw: string): TermlessTheme {
   return parseIterm2Theme(raw)
 }
 
-let cachedSystemDark: boolean | null = null
+let cachedSystemDark: { value: boolean; at: number } | null = null
+const APPEARANCE_CACHE_MS = 30_000
 
 /**
  * Whether macOS is currently in Dark Mode.
  *
- * `defaults` is a child process per call, so the result is cached for the
- * process lifetime (renders and prompt generation both need it).
+ * `defaults` is a child process per call, so the result is cached briefly.
+ * A plain process-lifetime cache would leave long-lived MCP sessions stuck on
+ * the appearance they started with.
  */
 export function isSystemDark(): boolean {
-  if (cachedSystemDark !== null) return cachedSystemDark
+  const now = Date.now()
+  if (cachedSystemDark && now - cachedSystemDark.at < APPEARANCE_CACHE_MS) return cachedSystemDark.value
+  let value = false
   try {
     const result = Bun.spawnSync(["defaults", "read", "-g", "AppleInterfaceStyle"], { stderr: "ignore" })
-    cachedSystemDark = result.stdout.toString().trim() === "Dark"
+    value = result.stdout.toString().trim() === "Dark"
   } catch {
-    cachedSystemDark = false
+    value = false
   }
-  return cachedSystemDark
+  cachedSystemDark = { value, at: now }
+  return value
 }
 
 export function getSystemTheme(): TermlessTheme {
