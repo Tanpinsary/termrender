@@ -4,6 +4,5 @@ dist/
 *.svg
 .DS_Store
 opencode.json
-test/output/
 !assets/
 !assets/*.png
