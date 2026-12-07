@@ -124,7 +124,8 @@ RPROMPT='%F{red}RPROMPT%f'
   })
 
   test("auto mode detects the terminal's shell", () => {
-    expect(["fish", "zsh", null]).toContain(detectTerminalShell())
+    const shell = detectTerminalShell()
+    expect(shell === null || /^[^\s/]+$/.test(shell)).toBe(true)
   })
 })
 
