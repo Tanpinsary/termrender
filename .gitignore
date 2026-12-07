@@ -4,6 +4,14 @@ dist/
 *.svg
 .DS_Store
 opencode.json
-test/output/
 !assets/
 !assets/*.png
+.wrangler/
+.wrkst/
+.dev.vars*
+.env
+.env.*
+packages/worker/wrangler.jsonc
+packages/cli/README.md
+packages/cli/LICENSE
+*.tgz

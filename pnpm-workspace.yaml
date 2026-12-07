@@ -1,0 +1,16 @@
+packages:
+  - 'packages/*'
+allowBuilds:
+  esbuild: true
+  node-pty: true
+  workerd: true
+  sharp: false
+overrides:
+  '@termless/core>@resvg/resvg-js': '-'
+  '@termless/core>playwright': '-'
+  '@termless/core>@napi-rs/canvas': '-'
+  '@termless/core>ghostty-web': '-'
+  '@termless/core>@twemoji/svg': '-'
+  '@termless/core>gifenc': '-'
+patchedDependencies:
+  '@termless/core@0.7.0': patches/termless-core.patch

@@ -1,0 +1,49 @@
+{
+  "name": "termrender",
+  "version": "0.3.0",
+  "description": "Terminal screenshots that replicate your real terminal \u2014 PTY exec, real shell prompt, live iTerm2 theme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tanpinsary/termrender.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "terminal",
+    "screenshot",
+    "ansi",
+    "asciicast",
+    "mcp",
+    "cloudflare-workers"
+  ],
+  "type": "module",
+  "bin": {
+    "termrender": "./dist/termrender.js",
+    "termrender-mcp": "./dist/termrender-mcp.js"
+  },
+  "files": [
+    "dist/",
+    "licenses/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm --filter @termrender/worker run build && node scripts/build.mjs",
+    "prepublishOnly": "pnpm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "commander": "^13.1.0",
+    "cross-spawn": "^7.1.2",
+    "node-pty": "1.2.0-beta.19",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@termrender/shared": "workspace:*",
+    "@types/cross-spawn": "^6.0.6",
+    "esbuild": "^0.28"
+  }
+}

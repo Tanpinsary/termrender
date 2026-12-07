@@ -1,0 +1,13 @@
+{
+  "name": "@termrender/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./protocol": "./src/protocol.ts",
+    "./theme": "./src/themes/types.ts",
+    "./itermcolors": "./src/themes/iterm2.ts"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.2.2"
+  }
+}
