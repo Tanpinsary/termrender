@@ -1,0 +1,24 @@
+{
+  "name": "@termrender/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "deploy": "wrangler deploy",
+    "test": "node scripts/test.mjs"
+  },
+  "dependencies": {
+    "@termrender/shared": "workspace:*",
+    "@resvg/resvg-wasm": "2.6.2",
+    "@termless/core": "0.7.0",
+    "@termless/xtermjs": "0.4.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "wrangler": "^4",
+    "esbuild": "^0.28",
+    "vitest": "^4",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

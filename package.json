@@ -1,34 +1,17 @@
 {
-  "name": "termrender",
-  "version": "0.3.0",
-  "description": "Terminal screenshots that replicate your real terminal — PTY exec, real shell prompt, live iTerm2 theme",
+  "name": "termrender-workspace",
+  "private": true,
   "type": "module",
-  "bin": {
-    "termrender": "./bin/termrender.ts",
-    "termrender-mcp": "./bin/termrender-mcp.ts"
-  },
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "build": "bun build ./bin/termrender.ts --outdir ./dist --target bun --packages external && bun build ./bin/termrender-mcp.ts --outdir ./dist --target bun --packages external",
-    "start": "bun run ./bin/termrender.ts",
-    "test": "bun test",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "@termless/core": "0.7.0",
-    "@termless/xtermjs": "0.4.0",
-    "commander": "^13.1.0",
-    "fast-xml-parser": "^5.2.2",
-    "zod": "^4.4.3"
-  },
-  "optionalDependencies": {
-    "@resvg/resvg-js": "^2.6.2"
+    "build": "pnpm --filter termrender run build",
+    "test": "pnpm run build && pnpm --filter @termrender/worker run test",
+    "typecheck": "tsc --noEmit",
+    "test:pack": "node scripts/check-pack.mjs"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.9",
-    "typescript": "^6.0.3"
-  },
-  "patchedDependencies": {
-    "@termless/core@0.7.0": "patches/@termless%2Fcore@0.7.0.patch"
+    "@types/node": "^26",
+    "typescript": "^6.0.3",
+    "@cloudflare/workers-types": "^5.20261203.1"
   }
 }

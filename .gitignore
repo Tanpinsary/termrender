@@ -6,3 +6,12 @@ dist/
 opencode.json
 !assets/
 !assets/*.png
+.wrangler/
+.wrkst/
+.dev.vars*
+.env
+.env.*
+packages/worker/wrangler.jsonc
+packages/cli/README.md
+packages/cli/LICENSE
+*.tgz

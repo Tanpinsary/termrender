@@ -1,0 +1,59 @@
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -36,6 +36,10 @@
+   ],
+   "type": "module",
+   "exports": {
++    "./svg": {
++      "types": "./dist/index.d.mts",
++      "import": "./dist/svg-GiNzFr_X.mjs"
++    },
+     ".": {
+       "types": "./dist/index.d.mts",
+       "import": "./dist/index.mjs"
+diff --git a/dist/svg-GiNzFr_X.mjs b/dist/svg-GiNzFr_X.mjs
+--- a/dist/svg-GiNzFr_X.mjs
++++ b/dist/svg-GiNzFr_X.mjs
+@@ -34,7 +34,7 @@
+ * The canvas path in `@termless/ghostty` does not need any of this — Skia
+ * (`@napi-rs/canvas`) renders Apple Color Emoji natively on macOS.
+ */
+-const require = createRequire(import.meta.url);
++
+ /**
+ * Convert an emoji codepoint sequence to the Twemoji asset filename stem.
+ *
+@@ -95,7 +95,7 @@
+ 	const cached = dataUriCache.get(key);
+ 	if (cached !== void 0) return cached;
+ 	try {
+-		const svg = readFileSync(require.resolve(`@twemoji/svg/${key}.svg`), "utf8");
++		const svg = readFileSync(createRequire(import.meta.url).resolve(`@twemoji/svg/${key}.svg`), "utf8");
+ 		const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+ 		dataUriCache.set(key, uri);
+ 		return uri;
+@@ -319,7 +319,7 @@
+ 				continue;
+ 			}
+ 			if (!textOpen) {
+-				parts.push(`<text x="0" y="${y}" font-family="${escapeXml(fontFamily)}" font-size="${fontSize}" fill="${themeFg}">`);
++				parts.push(`<text xml:space="preserve" x="0" y="${y}" font-family="${escapeXml(fontFamily)}" font-size="${fontSize}" fill="${themeFg}">`);
+ 				textOpen = true;
+ 			}
+ 			parts.push(spanToTspan(span, cellWidth, themeFg));
+@@ -480,6 +480,6 @@
+ 	return parts.join("\n");
+ }
+ //#endregion
+-export { screenshotSvg as n, svg_exports as r, embeddedFontFaceDefs as t };
++export { screenshotSvg, screenshotSvg as n, svg_exports as r, embeddedFontFaceDefs as t };
+ 
+ //# sourceMappingURL=svg-GiNzFr_X.mjs.map
+\ No newline at end of file
+diff --git a/dist/chunk-D0EtYjax.mjs b/dist/chunk-D0EtYjax.mjs
+--- a/dist/chunk-D0EtYjax.mjs
++++ b/dist/chunk-D0EtYjax.mjs
+@@ -28,1 +28,1 @@
+-var __require = /* @__PURE__ */ createRequire(import.meta.url);
++var __require = /* @__PURE__ */ createRequire(import.meta.url ?? "/worker.js");

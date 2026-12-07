@@ -1,11 +1,17 @@
 {
   "compilerOptions": {
-    "lib": ["ESNext"],
+    "lib": [
+      "ESNext",
+      "DOM"
+    ],
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "types": ["bun"],
+    "types": [
+      "node",
+      "@cloudflare/workers-types"
+    ],
     "noEmit": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -15,8 +21,14 @@
     "declarationMap": true,
     "sourceMap": true,
     "outDir": "./dist",
-    "rootDir": "."
+    "rootDir": ".",
+    "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "bin/**/*.ts", "test/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "packages/**/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/dist"
+  ]
 }

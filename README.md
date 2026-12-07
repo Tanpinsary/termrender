@@ -1,315 +1,141 @@
 # termrender
 
-Terminal screenshots that replicate your real terminal: run a command in a real PTY, capture the
-program's true colors, and draw the prompt with **your own shell**, using **your iTerm2 palette and
-font**. Dark/light mode follows macOS.
+Capture a terminal screenshot with your shell prompt, ANSI colors, and iTerm2 theme. The CLI runs commands locally in a PTY and sends the captured output and appearance settings to your own renderer. Save the result as PNG or SVG.
 
-![Basic demo](assets/demo-basic.png)
+![Terminal screenshot with a shell prompt](https://raw.githubusercontent.com/Tanpinsary/termrender/main/assets/demo-basic.png)
 
-```bash
-termrender exec --theme auto --window-bar rings -o demo.png -- echo "Hello, termrender!"
+## Quick start
+
+Install the CLI on Node.js 20 or later. With a Cloudflare Workers account and a workers.dev subdomain, deploy once and take a screenshot.
+
+```sh
+npm i -g termrender
+termrender deploy
+termrender exec --theme auto --window-bar rings -o hello.png -- echo "Hello, open source!"
 ```
 
-termrender is not a text-to-image wrapper: `exec` actually runs the command (so `ls`, `git`, `eza`
-emit their interactive colors), the prompt is printed by your prompt engine — including its
-right prompt and the command's exit status — and the final visible screen is rasterized at 2× for
-retina-quality PNGs.
+Deployment uses Wrangler for Cloudflare or wrkst for byr.pub. The CLI uses a provider executable on your PATH when compatible, or fetches a pinned version with npx on demand. On older Node versions, npx also supplies Node 22 for the deployment tool. Interactive deployment opens the provider login flow when needed. For a headless Cloudflare deployment, configure the provider account ID and API credentials. For a headless wrkst deployment, also set `CLOUDFLARE_API_BASE_URL=https://byr.pub/client/v4` and use credentials issued by byr.pub.
 
-Built on [termless](https://github.com/beorn/termless) for terminal emulation and
-[resvg](https://github.com/thx/resvg-js) for PNG rendering.
-
-## Install
-
-Requires [Bun](https://bun.sh) and, for PNG output, `@resvg/resvg-js` (an optional dependency that
-`bun install` handles on macOS/Linux).
-
-```bash
-bun install
-bun link        # registers `termrender` and `termrender-mcp` (~/.bun/bin)
+```sh
+termrender deploy --target wrkst --name my-renderer
+termrender deploy --target cloudflare --name my-renderer --dry-run
 ```
 
-## Usage
+Choose a Worker name available in your account (on byr.pub it also determines the public hostname). Deployment reuses or creates the KV namespace `<name>-fonts`. Pass `--kv-id <id>` to use an existing namespace. The font-management secret comes from `--token`, then `TERMRENDER_API_TOKEN`, then your saved token. The CLI generates 32 random bytes when all three are absent. After a successful deployment it saves the Worker URL and token together. A dry run validates the bundled Worker locally and skips provisioning and config writes.
 
-### `exec` — run a command and screenshot the visible screen
+## Connect to an existing renderer
 
-```bash
-termrender exec --theme auto --window-bar rings -o ls.png -- eza -la
-
-# Pin the prompt engine and working directory
-termrender exec --prompt fish --cwd ~/some/repo -o git.png -- git log --oneline -5
-
-# Deterministic look: built-in dark theme, no window chrome
-termrender exec --theme default --prompt none -o out.png -- echo hi
+```sh
+termrender config set server https://renderer.example.com
+termrender config set token <font-management-token>
+termrender config show
+termrender config get server
+termrender config unset token
 ```
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--prompt <mode>` | `auto` | Prompt source: `auto`, `fish`, `zsh`, `none`. `auto` resolves the terminal's real shell (iTerm2 profile command → login shell via `dscl` → `$SHELL`) |
-| `--cwd <dir>` | cwd | Working directory for the command and the prompt's path/git segments |
-| `--timeout <ms>` | 30000 | Max wait for the command to exit |
-| `--no-auto-rows` | — | Keep the full terminal height instead of trimming trailing empty rows |
-| `--no-trailing-prompt` | — | Don't repeat the prompt after the command exits |
-| `--rows <n>` | 24 | Visible screen height. Output longer than this scrolls, exactly like a terminal |
+The CLI and MCP server read `~/.config/termrender/config.json`. Writes use mode `0600`. Global CLI flags `--server` and `--token` override `TERMRENDER_CLOUD_URL` and `TERMRENDER_API_TOKEN`, which override saved settings. Both `config get token` and `config show` redact the token unless you pass `--reveal`. Provider login credentials authorize deployment. The renderer token authorizes font management.
 
-The command's exit status is printed to stderr (and included in MCP tool output); the screenshot
-itself shows it the way your prompt does (e.g. fish's `[1]`).
+## Render a command, recording, or text
 
-### `render` — render a `.cast` recording or piped ANSI text
-
-```bash
-termrender render recording.cast -o screenshot.png   # cols/rows from the cast header
-
-printf '\e[32mgreen\e[0m\n' | termrender render -o out.png
+```sh
+termrender exec --prompt fish --cwd ~/some/repo --window-bar rings -o history.png -- git log --oneline -5
+termrender render recording.cast -o session.svg
+printf '\033[32mReady\033[0m\n' | termrender render --theme default -o ready.png
 ```
 
-`render` replays the recording and captures its **final visible screen** (`--rows`/`--cols`
-override the cast header). For a longer terminal, pass `--rows`.
+- **Exec** spawns the given argv directly in a PTY, captures its output, and reports the exit status on stderr. Fish and zsh generate the leading and trailing prompts locally, including the right prompt and the command’s final status. Use `--prompt none` for output alone. The default command timeout is 30 seconds.
+- **Render** uses the size from an asciicast v2 header and sends its output events in order. Piped text defaults to 80 columns by 24 rows. `--cols` and `--rows` override the capture size. The screenshot shows the final viewport with blank trailing rows trimmed. Use `--no-auto-rows` to keep the full height.
+- **Formats** are PNG at 2× and SVG. A `.svg` output extension selects SVG. An explicit `--format png|svg` takes precedence. PNG is the default.
+- **Appearance** supports `--font-size`, `--padding`, `--border-radius`, `--margin`, `--margin-fill`, and `--window-bar none|rings|colorful|windows`. Run `termrender exec --help` or `termrender render --help` for all options.
 
-### Common options
-
-Available on both `exec` and `render`:
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `-o, --output <path>` | `output.png` | Output PNG path |
-| `--theme <system\|default\|auto\|path>` | `system` | `system` follows macOS dark/light mode; `default` is the built-in dark theme; `auto` uses the live iTerm2 profile; otherwise an `.itermcolors` file path |
-| `--profile <name>` | default profile | iTerm2 profile for `--theme auto` and prompt-shell detection |
-| `--cols <n>` / `--rows <n>` | cast header, else 80×24 | Terminal size (and captured screen size) |
-| `--font-family <family>` | profile or bundled | CSS font family |
-| `--font-size <n>` | profile or 16 | Font size in px; cell geometry scales with it |
-| `--font-system` | auto | Force full system-font resolution (slower). Auto-enabled when the captured text contains CJK/wide characters |
-| `--padding <n>` | 12 | Padding around terminal content |
-| `--border-radius <n>` | 8 | Border radius for the terminal frame |
-| `--window-bar <style>` | none | `none`, `rings` (outlined dots), `colorful` (filled dots), `windows` |
-| `--margin <n>` | 0 | Outer image margin |
-| `--margin-fill <color>` | — | Margin fill color (hex) |
-| `--no-auto-rows` | — | Keep full height |
-
-## Fidelity: what "real" means here
-
-**Prompt.** `exec` asks your shell to render the prompt with the command's exit status:
-
-- fish: `fish_prompt` + `fish_right_prompt` (right prompt right-aligned, cursor left after the left prompt)
-- zsh: `PROMPT` + `RPROMPT`, multi-line prompts preserved (decorative separator lines are stripped)
-- `%?` / `[1]`-style failure indicators appear after failed commands
-- prompts are generated with `TERM=xterm-256color`, so running termrender from tmux/CI does not silently produce a colourless prompt
-- unsupported shells (bash, etc.) get no fabricated prompt — use `--prompt none` or force fish/zsh
-
-**Colors.** `--theme auto` reads the live iTerm2 profile (sRGB or Display P3) and applies its full
-16-color ANSI palette. termless's xterm backend resolves ANSI indexes to its own fallback colors, so
-termrender re-maps those cells to the theme palette before rasterizing — 16-color output, 256-color
-and truecolor all match. Profiles with separate light/dark palettes use the dark (`(Dark)`) keys when
-macOS is in Dark Mode.
-
-**Font.** iTerm2 stores a PostScript name (`MesloLGMDZForPowerline-Regular 12`), which is not a CSS
-family name. termrender reads local font `name` tables, maps the PostScript name to the real family
-and font file, and loads only that file (plus bundled fallbacks) — so the screenshot uses your actual
-profile font instead of a shipped default.
-
-**Screen semantics.** A screenshot is the final screen, not the whole scrollback: output longer than
-`--rows` scrolls, and the captured image shows the bottom of the buffer. This keeps images readable
-and rendering fast; raise `--rows` for more history. There is no unbounded auto-grow (which used to
-produce 80,000px-tall images and could silently drop output).
-
-**Command echo.** The displayed command line is rebuilt from argv with shell quoting, so it shows a
-command that would reproduce the execution (e.g. `printf '%s\n' 'a b'`, not `printf %s\n a b`). In
-fish mode its colors come from your `fish_color_*` variables; zsh gets an uncoloured line (stock zsh
-has no syntax highlighting).
-
-## Theme sources
-
-| Source | What you get |
+| Theme | Source resolved on the client |
 | --- | --- |
-| `--theme system` (default) | Built-in light/dark theme following macOS appearance |
-| `--theme default` | Built-in dark theme (deterministic; good for docs/CI) |
-| `--theme auto` | Live iTerm2 profile: 16-color palette, fg/bg/cursor, profile font + size, dark variants |
-| `.itermcolors` file | Exported iTerm2 color preset |
+| `system` (default) | Built-in palette selected by macOS appearance |
+| `default` | Built-in dark palette |
+| `auto` | Live iTerm2 profile colors and font size, including separate dark palettes. Select a profile with `--profile`. |
+| Path to an `.itermcolors` file | Exported iTerm2 color preset |
 
-## Demos
+## Cloud fonts
 
-Fish syntax highlighting (`fish_color_*` respected):
+The Worker loads JetBrains Mono, Symbols Nerd Font Mono, Noto Sans Symbols 2, and monochrome Noto Emoji from its Static Assets binding. To use a different face, sync a local TrueType or OpenType font by file path or installed name. The CLI reads its font name table and computes its SHA-256. A second sync checks the existing hash and skips the upload.
 
-![Syntax highlighting](assets/demo-highlight.png)
-
-Live iTerm2 palette + profile font, with `ls` output:
-
-![iTerm2 live theme](assets/demo-theme.png)
-
-Window bars — `rings` are outlined, `colorful` filled, `windows` is a Windows-style title bar:
-
-![Rings window bar](assets/demo-rings.png)
-![Colorful window bar](assets/demo-colorful.png)
-
-zsh prompt (`--prompt zsh`):
-
-![zsh prompt](assets/demo-zsh.png)
-
-Regenerate them with:
-
-```bash
-bash assets/generate-demos.sh
+```sh
+termrender font sync ~/Library/Fonts/FiraCode-Regular.ttf
+termrender font sync FiraCode-Regular
+termrender font list
+termrender exec --font-hash <sha256-from-sync> -o custom.png -- echo hello
 ```
 
-## Performance
+After syncing your iTerm2 profile font, `--theme auto` uses the token to check for its hash. An unsynced profile uses the default fonts. An explicit `--font-hash` selects the uploaded font directly. Its registered family is the default, with `--font-family` available for an override. PNG embeds the rendered pixels. SVG with a custom hash converts glyphs to paths so it displays on machines without that font. Standard SVG retains selectable text and uses the viewer’s available fonts.
 
-Measured on macOS 26 / Apple M4 / Bun 1.4.3, warm process (numbers vary with machine, theme, and
-fonts; no synthetic "before/after" claims):
+## Endpoint and authentication
 
-| Scenario | Time |
+Rendering is public, including renders referencing a known font hash. Captured output and prompt text are sent to the configured endpoint.
+
+| Endpoint | Request and response |
 | --- | --- |
-| `render`, 3 lines piped, auto-trim | ~0.3s |
-| `render`, 40 lines piped (24-row viewport) | ~0.7s |
-| `exec echo` with fish prompt + system theme | ~1.5s |
-| `exec echo --theme auto` (plist + profile font) | ~1.7s |
-| `exec` 200 lines of output (24-row viewport) | ~0.8s |
-| `render --rows 200` (12.7MP raster) | ~5s |
-| first CJK/system-font render | +~3s (system font scan) |
+| `POST /api/render` | JSON with `text` and optional `options`. Returns `image/png` or `image/svg+xml`. |
+| `GET /api/fonts` | Bearer-authenticated list of hashes, families and PostScript names. Use the returned `cursor` query parameter for the next page. |
+| `HEAD /api/fonts/<sha256>` | Bearer-authenticated existence check. Returns 200 or 404. |
+| `PUT /api/fonts/<sha256>?family=…&postscript=…` | Bearer-authenticated upload of the raw font bytes. The Worker verifies the digest and stores the binary and metadata together in KV. |
 
-The default viewport keeps images small; large pinned heights are rasterization-bound.
+```sh
+curl -fsS "$(termrender config get server)/api/render" \
+  -H 'content-type: application/json' \
+  -d '{"text":"Hello, cloud!","options":{"format":"svg","cols":40}}' > hello.svg
+```
 
-## MCP server
+Render options include `theme` (foreground, background, cursor, palette, optional brightPalette), `format`, `fontHash`, `fontFamily`, dimensions and frame styling. The service accepts render requests up to 2 MiB, font uploads up to 8 MiB, and PNGs up to 8 million output pixels.
 
-`bin/termrender-mcp.ts` exposes two stdio tools. PNGs are returned inline as image content blocks
-and also written to `outputPath`.
+## MCP
 
-| Tool | Description |
+Register the installed stdio binary with your MCP host. It reads the same config file as the CLI. Hosts running under another user can supply the renderer URL and token through the server environment.
+
+```sh
+codex mcp add termrender -- termrender-mcp
+```
+
+`render_text` sends ANSI text and returns the image with its local output path. Wrapped rows are trimmed on the Worker. `render_command` runs local argv in a PTY and also returns its exit status. To enable command execution, set `TERMRENDER_MCP_ALLOW_EXEC=1` in the server environment. Both tools accept `format`, `theme`, `fontHash`, dimensions, frame options, and an optional `outputPath`.
+
+## Monorepo development
+
+Use Node.js 26 and the pnpm version in the root manifest for development.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm test:pack
+```
+
+| Package | Contents |
 | --- | --- |
-| `render_command` | Run argv in a real PTY, capture the final visible screen, return the PNG plus the command's exit code. **Disabled unless `TERMRENDER_MCP_ALLOW_EXEC=1`** — a screenshot server should not be an unsandboxed command runner by default |
-| `render_text` | Render ANSI text you already captured; rows are measured by emulation (wrapped lines included), not estimated from `\n` count |
+| `packages/shared` | Internal protocol types, palettes, theme types and the iTerm2 color parser. The builds inline the shared code. |
+| `packages/cli` | The npm package, both Node entry points and the deployable renderer under `dist/worker/`. |
+| `packages/worker` | The workerd handler, terminal emulation, build script, Wrangler template and integration tests. |
 
-Common arguments: `theme` (`system` default, `default`, `auto`, or an `.itermcolors` path), `profile`,
-`cols`, `rows`, `fontSize`, `fontFamily`, `windowBar`, `padding`, `margin`, `fontSystem`, `autoRows`,
-`outputPath`.
+The Worker feeds ANSI into xterm, trims the viewport, remaps the palette, and generates SVG with the workspace-patched `@termless/core`. PNG rendering uses resvg WASM and the four bundled fonts. The integration suite starts local workerd with isolated KV and a temporary token. The pack check installs the npm tarball into a fresh directory, checks its runtime dependencies and exercises both binaries.
 
-`render_command` also accepts `command` (argv), `cwd`, `prompt` (`auto`/`fish`/`zsh`/`none`), and
-`timeoutMs`.
+### Deploy from source
 
-### Registration
+Copy the template and edit the Worker name and the `FONTS_KV` namespace ID. Create the namespace in the target account if needed.
 
-**Claude Code:**
-
-```bash
-claude mcp add --scope user --transport stdio termrender -- bun run /path/to/termrender/bin/termrender-mcp.ts
+```sh
+cd packages/worker
+cp wrangler.example.jsonc wrangler.jsonc
+pnpm exec wrangler kv namespace create my-renderer-fonts
+# For byr.pub use: wrkst kv namespace create my-renderer-fonts
 ```
 
-**Codex:**
+The personal `wrangler.jsonc` is gitignored. The custom build bundles the Worker and stages its WASM and fonts before either provider CLI uploads them. Keep the font secret in a private JSON file outside the checkout, with key `TERMRENDER_API_TOKEN` and mode `0600`. Choose the command for your provider.
 
-```bash
-codex mcp add termrender -- bun run /path/to/termrender/bin/termrender-mcp.ts
+```sh
+# From packages/worker
+pnpm exec wrangler deploy --dry-run
+pnpm exec wrangler deploy --secrets-file /path/to/secrets.json
+# Or, after wrkst login byr.pub
+wrkst deploy --secrets-file /path/to/secrets.json
 ```
 
-Or `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.termrender]
-enabled = true
-transport = { type = "stdio", command = "bun", args = ["run", "/path/to/termrender/bin/termrender-mcp.ts"] }
-```
-
-**OpenCode:**
-
-```jsonc
-{
-  "mcp": {
-    "termrender": {
-      "type": "local",
-      "command": ["bun", "run", "bin/termrender-mcp.ts"]
-    }
-  }
-}
-```
-
-To enable command execution in trusted environments, add
-`env = { TERMRENDER_MCP_ALLOW_EXEC = "1" }` (or the equivalent) to the server entry.
-
-### DeepSeek Harness (dsh)
-
-Add an `@deepseek-ai/dsh-mcp-client` row to `$DSH_HOME/config.yaml`; the TUI and Web surfaces pick it
-up:
-
-```yaml
-- insert:
-    - id: mcp-termrender
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: termrender
-        transport: stdio
-        command: /opt/homebrew/bin/bun
-        args:
-          - run
-          - /path/to/termrender/bin/termrender-mcp.ts
-        cwd: /path/to/termrender
-```
-
-MCP servers run outside editor/agent sandboxes. Keep `render_command` disabled unless you intend the
-agent to execute commands with your user privileges.
-
-## How it works
-
-- **Real output**: `exec` spawns argv in a PTY via termless (`Terminal.spawn`), so programs detect a
-  terminal and emit their interactive colors.
-- **Real prompt**: the prompt engine is invoked with `-i` (fish loads prompt color variables only in
-  interactive mode) and with `TERM=xterm-256color`, at the right `--cwd`, with the command's status.
-- **Real theme**: `--theme auto` reads `com.googlecode.iterm2.plist` key-by-key with `plutil -extract`
-  (the binary plist contains blobs), handles Display P3 → sRGB, and reads `(Dark)` keys when needed.
-- **Palette remap**: ANSI cells arrive from the backend with xterm's fixed fallback RGB values;
-  termrender recognises those values and substitutes the theme palette before SVG generation.
-- **Profile font**: PostScript name → local font-file `name` table → CSS family + `fontFiles` entry.
-- **Viewport capture**: the renderer wraps the terminal in a row-window view (viewport offset +
-  screen height) and maps colors; `screenshotSvg` then sees exactly the rows a user would see.
-- **Fast path**: bundled JetBrains Mono + the profile font are the only loaded fonts; system fonts
-  are scanned only for CJK/wide text or with `--font-system`.
-
-### Repository layout
-
-```
-bin/termrender.ts       CLI
-bin/termrender-mcp.ts   MCP server
-src/exec.ts             PTY execution, prompt composition, viewport capture
-src/render.ts           terminal→SVG→PNG, palette remap, trim
-src/prompt.ts           fish/zsh prompt acquisition, shell detection
-src/highlight.ts        command-line quoting + fish colors
-src/fonts.ts            PostScript name → font file/family resolution
-src/themes/             iTerm2 plist/.itermcolors readers, built-in themes
-test/                   bun:test suite (palette, viewport, prompt, fonts, CLI, MCP, exec)
-patches/                pinned termless patch (see below)
-```
-
-## Development
-
-```bash
-bun run typecheck   # tsc --noEmit
-bun test            # behavior tests (PNG pixels, prompt parsing, CLI, MCP, PTY)
-bun run build       # dist/termrender.js + dist/termrender-mcp.js
-bash assets/generate-demos.sh
-```
-
-`patches/@termless%2Fcore@0.7.0.patch` makes two targeted fixes to termless 0.7.0's dist:
-
-1. `xml:space="preserve"` on text nodes so trailing/leading spaces are not collapsed.
-2. Clear the 2s timeout in PTY `close()` — the leaked timer kept every CLI process alive for two
-   extra seconds after rendering.
-
-The patch is pinned to the exact version and regenerated only alongside a termless upgrade.
-
-## Known limitations
-
-- `--theme auto`, live-font resolution, dark palette variants and login-shell detection are
-  macOS/iTerm2-centric. Prompt rendering (fish/zsh) works on other platforms when those shells exist.
-- Only fish and zsh prompts are supported; other shells fall back to no prompt.
-- Screenshots capture the final visible screen. TUIs, servers and watch modes must be recorded with
-  asciinema and replayed with `render`.
-- System-font CJK rendering scans host fonts and is slower than the bundled-font path.
-- `render --rows N` rasterizes an N-row canvas; very large N is intentionally expensive.
-
-## Migrating from 0.2
-
-- `exec` no longer auto-grows the terminal; it captures the visible screen (`--rows`, default 24).
-  Increase `--rows` if you need a taller capture. Long output therefore scrolls, like a terminal.
-- `render`/`render cast` now show the final screen instead of the start of the buffer.
-- `--theme default` is accepted; omitted `--theme` means `system`.
-- MCP `render_command` requires `TERMRENDER_MCP_ALLOW_EXEC=1`.
-
-## License
-
-MIT
+From the repo root, `pnpm --filter @termrender/worker run deploy --secrets-file /path/to/secrets.json` invokes the same Wrangler deployment. pnpm reserves the bare `deploy` command, so the package script needs `run`. For local development use `pnpm exec wrangler dev` from `packages/worker`. After a manual deployment, use `termrender config set` to save the endpoint and font token.
