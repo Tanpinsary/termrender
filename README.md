@@ -9,7 +9,7 @@ Capture a terminal screenshot with your shell prompt, ANSI colors, and iTerm2 th
 Install the CLI on Node.js 20 or later. With a Cloudflare Workers account and a workers.dev subdomain, deploy once and take a screenshot.
 
 ```sh
-npm i -g termrender
+npm i -g @t4np/termrender
 termrender deploy
 termrender exec --theme auto --window-bar rings -o hello.png -- echo "Hello, open source!"
 ```

@@ -1,8 +1,11 @@
 {
-  "name": "termrender",
+  "name": "@t4np/termrender",
   "version": "0.3.0",
-  "description": "Terminal screenshots that replicate your real terminal \u2014 PTY exec, real shell prompt, live iTerm2 theme",
+  "description": "Terminal screenshots that replicate your real terminal — PTY exec, real shell prompt, live iTerm2 theme",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Tanpinsary/termrender.git",
@@ -18,8 +21,8 @@
   ],
   "type": "module",
   "bin": {
-    "termrender": "./dist/termrender.js",
-    "termrender-mcp": "./dist/termrender-mcp.js"
+    "termrender": "dist/termrender.js",
+    "termrender-mcp": "dist/termrender-mcp.js"
   },
   "files": [
     "dist/",

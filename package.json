@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "build": "pnpm --filter termrender run build",
+    "build": "pnpm --filter @t4np/termrender run build",
     "test": "pnpm run build && pnpm --filter @termrender/worker run test",
     "typecheck": "tsc --noEmit",
     "test:pack": "node scripts/check-pack.mjs"
